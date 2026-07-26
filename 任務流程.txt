@@ -1,0 +1,9 @@
+階段	工具	實際工作
+需求探索	grill-with-docs、domain-modeling	釐清問題、術語、範圍、例外情境
+變更提案	OpenSpec /opsx:propose	產生 proposal、spec、design、tasks 初稿
+規格審查	OpenSpec artifacts	依序確認 proposal → specs → design
+任務確認	OpenSpec tasks.md	根據已確認的規格和設計調整任務
+程式實作	implement、tdd	逐項執行 tasks，建立測試與程式
+程式檢查	code-review	檢查 coding standards、spec、design、tasks
+完成驗證	/opsx:verify	確認需求、Scenario、任務與程式一致
+歸檔	/opsx:archive	合併正式規格並封存變更

@@ -1,0 +1,389 @@
+三、完整工程流程
+階段 0：setup-matt-pocock-skills
+
+這是每個專案第一次使用時要執行的初始化 Skill。
+
+/setup-matt-pocock-skills
+
+它會檢查：
+
+Git remote 是 GitHub、GitLab 還是沒有遠端。
+是否存在 AGENTS.md 或 CLAUDE.md。
+是否已有 CONTEXT.md。
+是否已有 docs/adr/。
+是否為 monorepo。
+是否要使用 GitHub Issues、GitLab Issues 或本機 Markdown 管理工作。
+
+它會建立或更新：
+
+AGENTS.md 或 CLAUDE.md
+docs/
+└── agents/
+    ├── issue-tracker.md
+    ├── domain.md
+    └── triage-labels.md
+
+議題管理支援：
+
+GitHub Issues
+GitLab Issues
+本機 .scratch Markdown
+Jira／Linear／其他自訂流程
+
+預設 Triage 狀態為：
+
+needs-triage
+needs-info
+ready-for-agent
+ready-for-human
+wontfix
+
+這個 Skill 不只是固定腳本；它會先分析專案、提出建議、讓使用者確認，最後才寫入檔案。
+
+對你的用途
+
+你的公司專案未必能直接使用 GitHub Issues，因此可以選擇：
+
+Local markdown
+
+讓工作項目放在：
+
+.scratch/<feature-name>/issues/
+
+這比強制綁 GitHub 更適合內部 Git Server。
+
+階段 1：grill-with-docs
+/grill-with-docs
+
+這是整套中最重要的需求探索入口。
+
+它會結合：
+
+/grilling
+/domain-modeling
+
+主要工作：
+
+持續追問模糊需求。
+找出未處理的正常流程與例外流程。
+統一專案術語。
+建立或更新 CONTEXT.md。
+必要時建立 ADR。
+確認需求中的決策分支。
+
+例如你說：
+
+訂單取消後要恢復產品
+
+AI 不應直接開始開發，而是繼續問：
+
+「取消」是取消整張訂單還是單一產品？
+
+已生效的產品是否允許取消？
+
+取消失敗時訂單狀態是維持原狀，還是進入待人工處理？
+
+產品恢復是同步執行，還是非同步補償？
+
+這個 Skill 自己只有簡短編排規則，真正的訪談循環由 grilling 處理，領域文件則由 domain-modeling 處理。
+
+階段 2：domain-modeling
+
+這個 Skill 負責維護「專案共同語言」。
+
+/domain-modeling
+
+主要產物：
+
+CONTEXT.md
+docs/adr/*.md
+CONTEXT.md
+
+只放領域術語，不放實作細節。
+
+例如：
+
+# Domain Glossary
+
+## 訂單
+客戶向系統提出的一次產品申請。
+
+## 產品申請項目
+訂單中一個可獨立處理、完成或失敗的產品項目。
+
+## 竣工
+外部服務確認產品已正式啟用的狀態。
+
+不應放：
+
+訂單使用 tb_order_profile 資料表。
+OrderServiceImpl 呼叫 Kafka。
+
+因為作者明確規定：
+
+CONTEXT.md 是 Glossary，不是規格書、筆記或實作文件。
+
+ADR
+
+只有同時符合以下條件才建立：
+
+未來很難反轉。
+沒有背景的人會不理解為什麼這樣做。
+確實在多個方案間做過取捨。
+
+例如：
+
+為什麼複雜報表 SQL 使用 Mapper XML，
+而不是全部使用 MyBatis Dynamic SQL。
+
+這就適合成為 ADR。
+
+對你的用途
+
+這非常適合你的 Opbiz 專案，可以把以下詞彙固定下來：
+
+店家
+門市
+申請單
+訂單
+基本產品
+SaaS 產品
+產品組合
+竣工
+撤件
+退租
+通知
+報表版本
+條件版本
+
+之後 Codex 讀到這些詞，就不必每次重新推測意義。
+
+階段 3：to-spec
+/to-spec
+
+它會把目前對話與已理解的程式架構整理成規格。
+
+與 grill-with-docs 的差異：
+
+Skill	用途
+grill-with-docs	繼續問問題、釐清需求
+to-spec	不再訪談，直接整理目前已知內容
+
+to-spec 明確規定：
+
+不要再訪談使用者，只整理目前已經討論過的資訊。
+
+規格結構包含：
+
+## Problem Statement
+## Solution
+## User Stories
+## Implementation Decisions
+## Testing Decisions
+## Out of Scope
+## Further Notes
+
+它還會先確認「測試 seam」，也就是應該從哪一層公開介面測試功能。
+
+例如 Spring Boot 專案可能是：
+
+REST API
+Application Service
+Kafka Consumer 輸入／輸出
+批次排程執行入口
+
+它不建議把具體檔案路徑與大量程式碼寫入規格，因為這些內容很快可能失效。
+
+對你的 OpenSpec 流程
+
+這個 Skill 與 OpenSpec 有部分重疊。
+
+原版產物偏向：
+
+PRD／Issue Tracker 規格
+
+你目前使用的是：
+
+proposal.md
+specs/
+tasks.md
+
+因此我建議不要直接照原版使用，而是修改成：
+
+/grill-with-docs
+    ↓
+/domain-modeling
+    ↓
+/to-openspec
+    ├── proposal.md
+    ├── specs/
+    └── tasks.md
+
+也就是保留其需求整理邏輯，但把輸出模板換成 OpenSpec。
+
+階段 4：to-tickets
+/to-tickets
+
+它會把規格拆成多個可獨立完成的工作項目。
+
+最大的特色是使用：
+
+Tracer Bullet Vertical Slice
+
+每個 Ticket 必須切穿完整流程，而不是只切技術層。
+
+不建議的水平切法
+Ticket 1：建立資料表
+Ticket 2：建立 Mapper
+Ticket 3：建立 Service
+Ticket 4：建立 Controller
+Ticket 5：建立測試
+
+這些任務單獨完成後都無法驗證業務功能。
+
+建議的垂直切法
+Ticket 1：讓使用者能新增一筆 SaaS 通知設定
+- DDL
+- Mapper
+- Service
+- API
+- 驗證
+- 測試
+
+Ticket 2：讓使用者能查詢 SaaS 通知設定
+- SQL
+- Service
+- API
+- 測試
+
+Ticket 3：排程根據設定寄送通知
+- Quartz
+- 查詢
+- 發送
+- 狀態更新
+- 測試
+
+每個 Ticket 都需要：
+
+Title
+Blocked by
+What it delivers
+
+每個 Ticket 必須：
+
+可單獨展示或驗證。
+能放進一個新的 Agent context window。
+說明被哪些 Ticket 阻擋。
+優先做必要的 prefactoring。
+保持 CI 能持續通過。
+
+對於大範圍機械式重構，它不強制垂直切片，而是使用：
+
+Expand
+  ↓
+Migrate
+  ↓
+Contract
+
+例如欄位改名：
+
+先新增新欄位
+  ↓
+分批遷移呼叫端
+  ↓
+最後刪除舊欄位
+
+這部分的工程觀念相當成熟。
+
+階段 5：implement
+/implement
+
+它負責根據 Spec 或 Tickets 實際開發。
+
+預設流程：
+
+讀取規格／Ticket
+  ↓
+在事先確認的 seam 使用 /tdd
+  ↓
+持續執行單一測試
+  ↓
+持續執行 typecheck
+  ↓
+最後執行完整測試
+  ↓
+執行 /code-review
+  ↓
+Commit
+
+原始 Skill 明確要求：
+
+Run typechecking regularly
+Run single test files regularly
+Run the full test suite once at the end
+Use /code-review
+Commit your work to the current branch
+
+對你的專案需要修改
+
+它原本比較偏向 TypeScript 生態，Java 專案應改成：
+
+mvn -Dtest=OrderServiceTest test
+mvn test
+mvn verify
+mvn clean install -Dmaven.test.skip=true
+
+另外，原版會自動：
+
+git commit
+
+我建議你的公司專案改為：
+
+完成後產生變更摘要
+等待人工確認
+不得自行 commit
+不得自行 push
+
+因為你有既有分支規範、SQL 腳本順序與上線流程，自動 Commit 可能太積極。
+
+階段 6：tdd
+/tdd
+
+它要求使用 Red → Green 的方式逐步開發。
+
+核心原則：
+
+先寫失敗測試
+只寫剛好通過測試的程式
+一次只處理一個垂直 slice
+透過公開介面測試
+不要測 private method
+不要綁死實作細節
+
+測試應該從公開 seam 驗證，例如：
+
+Controller API
+Service 公開方法
+Repository 公開查詢
+Kafka Consumer 的訊息輸入與結果
+Quartz Job 的執行結果
+
+不建議：
+
+ReflectionTestUtils.invokeMethod(service, "privateMethod");
+
+也不建議測試中重新實作一次正式程式邏輯：
+
+assertEquals(a + b, calculator.add(a, b));
+
+因為預期值與正式實作使用相同算法，測試很可能永遠無法抓出錯誤。
+
+它還反對一次先寫完所有測試、之後再寫所有實作，要求：
+
+一個測試
+  ↓
+最小實作
+  ↓
+下一個測試
+  ↓
+下一個最小實作
