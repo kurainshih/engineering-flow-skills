@@ -1,0 +1,1551 @@
+昨天 下午11:07
+https://github.com/mattpocock/skills/tree/main 幫我分析這個SKLLS 說明
+處理時間為 1m 40s
+整體結論
+
+這個 GitHub 專案不是單一 Skill，而是一套給 Claude Code、Codex 與其他支援 Agent Skills 格式工具使用的「軟體工程工作流」。
+
+它的核心思想不是讓 AI 一次把整個專案自動做完，而是把工程流程拆成小型、可組合、可自行修改的 Skill：
+
+專案初始化
+  ↓
+需求訪談與領域建模
+  ↓
+產生規格
+  ↓
+拆分垂直工作項目
+  ↓
+TDD 實作
+  ↓
+規格與程式品質審查
+  ↓
+提交程式碼
+
+作者刻意與 GSD、BMAD、Spec-Kit 這類「接管完整流程」的方案做區隔；這套 Skills 強調小型、可調整、可組合，而且不綁特定模型。
+
+一、Skill 的基本結構
+
+每個 Skill 通常是一個資料夾：
+
+skills/
+└── engineering/
+    └── tdd/
+        ├── SKILL.md
+        ├── agents/
+        ├── scripts/
+        └── 其他參考文件
+
+其中最重要的是：
+
+---
+name: tdd
+description: Test-driven development...
+disable-model-invocation: false
+---
+
+後面則是交給 AI 遵守的工作流程、規則與判斷原則。
+
+所以它本質上不是 JavaScript、Python 或 Java 函式庫，而是：
+
+一組結構化提示詞、工程規則、子代理工作流程與配套文件。
+
+有些 Skill 很短，只負責組合其他 Skill。例如 grill-with-docs 實際內容只有要求執行 /grilling，並同時使用 /domain-modeling。
+
+二、兩種 Skill 類型
+
+這個專案把 Skill 分成兩種。
+
+1. User-invoked
+
+必須由你明確輸入指令才會執行，例如：
+
+/grill-with-docs
+/to-spec
+/to-tickets
+/implement
+
+它們通常負責編排完整流程，避免 AI 自己擅自啟動大型工作。
+
+在 Claude Code 中會設定：
+
+disable-model-invocation: true
+
+在 Codex 的 agents/openai.yaml 則可使用：
+
+policy:
+  allow_implicit_invocation: false
+2. Model-invoked
+
+AI 在判斷任務符合時，可以自動採用，例如：
+
+/tdd
+/domain-modeling
+/codebase-design
+/code-review
+/diagnosing-bugs
+
+這類 Skill 比較像「可重複使用的工程紀律」，能被上層 Skill 呼叫。
+
+三、完整工程流程
+階段 0：setup-matt-pocock-skills
+
+這是每個專案第一次使用時要執行的初始化 Skill。
+
+/setup-matt-pocock-skills
+
+它會檢查：
+
+Git remote 是 GitHub、GitLab 還是沒有遠端。
+是否存在 AGENTS.md 或 CLAUDE.md。
+是否已有 CONTEXT.md。
+是否已有 docs/adr/。
+是否為 monorepo。
+是否要使用 GitHub Issues、GitLab Issues 或本機 Markdown 管理工作。
+
+它會建立或更新：
+
+AGENTS.md 或 CLAUDE.md
+docs/
+└── agents/
+    ├── issue-tracker.md
+    ├── domain.md
+    └── triage-labels.md
+
+議題管理支援：
+
+GitHub Issues
+GitLab Issues
+本機 .scratch Markdown
+Jira／Linear／其他自訂流程
+
+預設 Triage 狀態為：
+
+needs-triage
+needs-info
+ready-for-agent
+ready-for-human
+wontfix
+
+這個 Skill 不只是固定腳本；它會先分析專案、提出建議、讓使用者確認，最後才寫入檔案。
+
+對你的用途
+
+你的公司專案未必能直接使用 GitHub Issues，因此可以選擇：
+
+Local markdown
+
+讓工作項目放在：
+
+.scratch/<feature-name>/issues/
+
+這比強制綁 GitHub 更適合內部 Git Server。
+
+階段 1：grill-with-docs
+/grill-with-docs
+
+這是整套中最重要的需求探索入口。
+
+它會結合：
+
+/grilling
+/domain-modeling
+
+主要工作：
+
+持續追問模糊需求。
+找出未處理的正常流程與例外流程。
+統一專案術語。
+建立或更新 CONTEXT.md。
+必要時建立 ADR。
+確認需求中的決策分支。
+
+例如你說：
+
+訂單取消後要恢復產品
+
+AI 不應直接開始開發，而是繼續問：
+
+「取消」是取消整張訂單還是單一產品？
+
+已生效的產品是否允許取消？
+
+取消失敗時訂單狀態是維持原狀，還是進入待人工處理？
+
+產品恢復是同步執行，還是非同步補償？
+
+這個 Skill 自己只有簡短編排規則，真正的訪談循環由 grilling 處理，領域文件則由 domain-modeling 處理。
+
+階段 2：domain-modeling
+
+這個 Skill 負責維護「專案共同語言」。
+
+/domain-modeling
+
+主要產物：
+
+CONTEXT.md
+docs/adr/*.md
+CONTEXT.md
+
+只放領域術語，不放實作細節。
+
+例如：
+
+# Domain Glossary
+
+## 訂單
+客戶向系統提出的一次產品申請。
+
+## 產品申請項目
+訂單中一個可獨立處理、完成或失敗的產品項目。
+
+## 竣工
+外部服務確認產品已正式啟用的狀態。
+
+不應放：
+
+訂單使用 tb_order_profile 資料表。
+OrderServiceImpl 呼叫 Kafka。
+
+因為作者明確規定：
+
+CONTEXT.md 是 Glossary，不是規格書、筆記或實作文件。
+
+ADR
+
+只有同時符合以下條件才建立：
+
+未來很難反轉。
+沒有背景的人會不理解為什麼這樣做。
+確實在多個方案間做過取捨。
+
+例如：
+
+為什麼複雜報表 SQL 使用 Mapper XML，
+而不是全部使用 MyBatis Dynamic SQL。
+
+這就適合成為 ADR。
+
+對你的用途
+
+這非常適合你的 Opbiz 專案，可以把以下詞彙固定下來：
+
+店家
+門市
+申請單
+訂單
+基本產品
+SaaS 產品
+產品組合
+竣工
+撤件
+退租
+通知
+報表版本
+條件版本
+
+之後 Codex 讀到這些詞，就不必每次重新推測意義。
+
+階段 3：to-spec
+/to-spec
+
+它會把目前對話與已理解的程式架構整理成規格。
+
+與 grill-with-docs 的差異：
+
+Skill	用途
+grill-with-docs	繼續問問題、釐清需求
+to-spec	不再訪談，直接整理目前已知內容
+
+to-spec 明確規定：
+
+不要再訪談使用者，只整理目前已經討論過的資訊。
+
+規格結構包含：
+
+## Problem Statement
+## Solution
+## User Stories
+## Implementation Decisions
+## Testing Decisions
+## Out of Scope
+## Further Notes
+
+它還會先確認「測試 seam」，也就是應該從哪一層公開介面測試功能。
+
+例如 Spring Boot 專案可能是：
+
+REST API
+Application Service
+Kafka Consumer 輸入／輸出
+批次排程執行入口
+
+它不建議把具體檔案路徑與大量程式碼寫入規格，因為這些內容很快可能失效。
+
+對你的 OpenSpec 流程
+
+這個 Skill 與 OpenSpec 有部分重疊。
+
+原版產物偏向：
+
+PRD／Issue Tracker 規格
+
+你目前使用的是：
+
+proposal.md
+specs/
+tasks.md
+
+因此我建議不要直接照原版使用，而是修改成：
+
+/grill-with-docs
+    ↓
+/domain-modeling
+    ↓
+/to-openspec
+    ├── proposal.md
+    ├── specs/
+    └── tasks.md
+
+也就是保留其需求整理邏輯，但把輸出模板換成 OpenSpec。
+
+階段 4：to-tickets
+/to-tickets
+
+它會把規格拆成多個可獨立完成的工作項目。
+
+最大的特色是使用：
+
+Tracer Bullet Vertical Slice
+
+每個 Ticket 必須切穿完整流程，而不是只切技術層。
+
+不建議的水平切法
+Ticket 1：建立資料表
+Ticket 2：建立 Mapper
+Ticket 3：建立 Service
+Ticket 4：建立 Controller
+Ticket 5：建立測試
+
+這些任務單獨完成後都無法驗證業務功能。
+
+建議的垂直切法
+Ticket 1：讓使用者能新增一筆 SaaS 通知設定
+- DDL
+- Mapper
+- Service
+- API
+- 驗證
+- 測試
+
+Ticket 2：讓使用者能查詢 SaaS 通知設定
+- SQL
+- Service
+- API
+- 測試
+
+Ticket 3：排程根據設定寄送通知
+- Quartz
+- 查詢
+- 發送
+- 狀態更新
+- 測試
+
+每個 Ticket 都需要：
+
+Title
+Blocked by
+What it delivers
+
+每個 Ticket 必須：
+
+可單獨展示或驗證。
+能放進一個新的 Agent context window。
+說明被哪些 Ticket 阻擋。
+優先做必要的 prefactoring。
+保持 CI 能持續通過。
+
+對於大範圍機械式重構，它不強制垂直切片，而是使用：
+
+Expand
+  ↓
+Migrate
+  ↓
+Contract
+
+例如欄位改名：
+
+先新增新欄位
+  ↓
+分批遷移呼叫端
+  ↓
+最後刪除舊欄位
+
+這部分的工程觀念相當成熟。
+
+階段 5：implement
+/implement
+
+它負責根據 Spec 或 Tickets 實際開發。
+
+預設流程：
+
+讀取規格／Ticket
+  ↓
+在事先確認的 seam 使用 /tdd
+  ↓
+持續執行單一測試
+  ↓
+持續執行 typecheck
+  ↓
+最後執行完整測試
+  ↓
+執行 /code-review
+  ↓
+Commit
+
+原始 Skill 明確要求：
+
+Run typechecking regularly
+Run single test files regularly
+Run the full test suite once at the end
+Use /code-review
+Commit your work to the current branch
+
+對你的專案需要修改
+
+它原本比較偏向 TypeScript 生態，Java 專案應改成：
+
+mvn -Dtest=OrderServiceTest test
+mvn test
+mvn verify
+mvn clean install -Dmaven.test.skip=true
+
+另外，原版會自動：
+
+git commit
+
+我建議你的公司專案改為：
+
+完成後產生變更摘要
+等待人工確認
+不得自行 commit
+不得自行 push
+
+因為你有既有分支規範、SQL 腳本順序與上線流程，自動 Commit 可能太積極。
+
+階段 6：tdd
+/tdd
+
+它要求使用 Red → Green 的方式逐步開發。
+
+核心原則：
+
+先寫失敗測試
+只寫剛好通過測試的程式
+一次只處理一個垂直 slice
+透過公開介面測試
+不要測 private method
+不要綁死實作細節
+
+測試應該從公開 seam 驗證，例如：
+
+Controller API
+Service 公開方法
+Repository 公開查詢
+Kafka Consumer 的訊息輸入與結果
+Quartz Job 的執行結果
+
+不建議：
+
+ReflectionTestUtils.invokeMethod(service, "privateMethod");
+
+也不建議測試中重新實作一次正式程式邏輯：
+
+assertEquals(a + b, calculator.add(a, b));
+
+因為預期值與正式實作使用相同算法，測試很可能永遠無法抓出錯誤。
+
+它還反對一次先寫完所有測試、之後再寫所有實作，要求：
+
+一個測試
+  ↓
+最小實作
+  ↓
+下一個測試
+  ↓
+下一個最小實作
+
+一個值得注意的矛盾
+
+README 把這套流程描述成：
+
+red-green-refactor
+
+但 tdd/SKILL.md 實際規定：
+
+Refactoring 不屬於 TDD loop，而放到 code-review 階段。
+
+也就是實際上比較接近：
+
+Red → Green → 下一個 Slice
+最後統一 Review／Refactor
+
+這與傳統 TDD 的：
+
+Red → Green → Refactor
+
+不同。
+
+我認為這是這套 Skill 中比較需要自行調整的地方。對 Java 專案，我仍建議每個小循環保留安全的小型重構，而不是全部累積到最後。
+
+階段 7：code-review
+/code-review main
+
+或：
+
+/code-review HEAD~5
+
+它會固定一個比較點：
+
+git diff <fixed-point>...HEAD
+git log <fixed-point>..HEAD --oneline
+
+注意它使用三點：
+
+main...HEAD
+
+代表從 merge-base 開始比較，比直接 main..HEAD 更適合功能分支。
+
+它會啟動兩個互相隔離的審查：
+
+Standards Review
+
+檢查：
+
+是否符合 AGENTS.md。
+是否符合 CONTRIBUTING.md。
+是否符合專案 Coding Standards。
+是否存在 Fowler Code Smells。
+
+包括：
+
+Mysterious Name
+Duplicated Code
+Feature Envy
+Data Clumps
+Primitive Obsession
+Repeated Switches
+Shotgun Surgery
+Divergent Change
+Speculative Generality
+Message Chains
+Middle Man
+Refused Bequest
+Spec Review
+
+檢查：
+
+是否完整實作需求。
+是否遺漏 User Story。
+是否與 API Contract 一致。
+是否加入規格未要求的功能。
+是否符合 Out of Scope。
+
+兩個審查使用平行子代理執行，避免「先看到程式碼品質問題後，影響規格符合度判斷」，最後再合併結果。
+
+對你的用途
+
+這非常適合你之前遇到的情況，例如：
+
+把 @Autowired 改成建構子注入
+  ↓
+編譯正常
+  ↓
+但 Quartz Job 失去無參數建構子
+  ↓
+執行階段才失敗
+
+Standards Review 可能認為建構子注入正確，但 Spec Review／行為測試應該檢查：
+
+排程是否仍能成功建立 Job
+ApplicationContext 是否正常啟動
+關鍵排程是否正常觸發
+
+雙軸審查比單純看 SonarQube 規則更完整。
+
+四、其他 Engineering Skills
+
+專案目前列出的工程 Skill 可以分成以下幾組。
+
+Skill	用途
+ask-matt	不知道該使用哪個 Skill 時，協助選擇流程
+triage	管理 Issue 狀態與負責角色
+prototype	建立可丟棄的原型，用來回答設計問題
+diagnosing-bugs	重現、縮小、假設、插樁、修正、回歸測試
+research	使用高可信度一手來源研究問題，產生有引用的 Markdown
+codebase-design	尋找乾淨 seam、設計深模組與小介面
+improve-codebase-architecture	掃描程式架構問題並產生視覺化報告
+resolving-merge-conflicts	逐個 conflict hunk 依雙方原始意圖解決衝突
+wayfinder	將超過單一 Agent context 的大型工作切成調查地圖
+diagnosing-bugs
+
+推薦流程：
+
+Reproduce
+  ↓
+Minimise
+  ↓
+Hypothesise
+  ↓
+Instrument
+  ↓
+Fix
+  ↓
+Regression test
+
+很適合你經常處理的 Spring Boot 啟動錯誤、MyBatis SQL 錯誤、Quartz Job 問題與 API 異常。
+
+prototype
+
+不是直接寫正式功能，而是先回答設計疑問：
+
+這個狀態機是否能涵蓋所有訂單狀態？
+這個 UI 的三種配置哪種較合理？
+這個 SQL 分段策略是否可行？
+
+原型完成後可以丟棄，只保留決策。
+
+wayfinder
+
+適合大型改版，例如：
+
+JasperReports 6 → 7
+Spring Boot 3 → 4
+舊式 MyBatis Mapper 重構
+OAuth2／JWT 架構全面調整
+
+它不會立刻產生一百個實作 Ticket，而是先建立調查 Ticket：
+
+調查相容性
+調查模組邊界
+調查資料遷移
+調查測試策略
+
+等未知問題逐一被解決，再形成真正的實作路線。
+
+五、Productivity Skills
+
+除了工程 Skill，還有一般工作用途：
+
+Skill	用途
+grill-me	對一般計畫或設計持續追問
+handoff	把目前對話壓縮成另一個 Agent 可接手的文件
+teach	使用專案目錄保存學習狀態，進行多次教學
+writing-great-skills	教你如何撰寫穩定、可預測的 Skill
+grilling	grill-me 與 grill-with-docs 底層共用的訪談循環
+
+其中 handoff 對長時間 Codex 工作很實用，可以避免 Context 快滿時遺失：
+
+目前目標
+已完成項目
+已確認決策
+修改檔案
+尚未處理問題
+下一步
+六、安裝方式
+Codex、Claude Code 或其他相容 Agent
+npx skills@latest add mattpocock/skills
+
+安裝時：
+
+選擇要安裝的 Skill。
+選擇要安裝到哪些 Agent。
+務必選擇 setup-matt-pocock-skills。
+在專案內執行：
+/setup-matt-pocock-skills
+
+這種方式會把 Skill 複製進專案，因此可以自行修改。
+
+Claude Code Plugin
+/plugin marketplace add mattpocock/skills
+/plugin install mattpocock-skills@mattpocock
+
+或在 Shell：
+
+claude plugin marketplace add mattpocock/skills
+claude plugin install mattpocock-skills@mattpocock
+
+Plugin 模式是唯讀且會隨作者版本更新；skills.sh 則把檔案複製到專案，方便客製。Codex 目前主要透過 Agent Skills 格式安裝。
+
+七、對你目前流程的建議整合方式
+
+你目前的流程大致是：
+
+需求探索
+  ↓
+規格解析
+  ↓
+現況盤點
+  ↓
+OpenSpec
+  ↓
+實作
+  ↓
+驗證
+
+我建議整合成：
+
+1. setup-matt-pocock-skills
+   建立 issue tracker、domain docs 與 Agent 規則
+
+2. grill-with-docs
+   深入釐清需求與例外情境
+
+3. domain-modeling
+   同步維護 CONTEXT.md 與必要 ADR
+
+4. 專案現況盤點
+   搜尋 Controller、Service、Mapper、SQL、DDL、排程與測試
+
+5. 自訂 to-openspec
+   產生 proposal.md、specs、tasks.md
+
+6. to-tickets
+   將 OpenSpec tasks 拆成可獨立驗證的垂直切片
+
+7. implement
+   按 Ticket 實作，但移除自動 commit
+
+8. tdd
+   使用 JUnit 5、Mockito、Spring Boot Test 與 Testcontainers
+
+9. code-review
+   分別檢查 Java／Spring 規範與 OpenSpec 符合度
+
+10. 人工確認後 commit
+八、推薦你先安裝的 Skill
+
+對 Java 17、Spring Boot、MyBatis、PostgreSQL 專案，優先順序是：
+
+優先度	Skill	原因
+必裝	setup-matt-pocock-skills	建立整套流程需要的專案設定
+必裝	grill-with-docs	釐清 PM 規格與需求缺口
+必裝	domain-modeling	統一業務術語
+必裝	diagnosing-bugs	適合 Spring Boot／SQL 問題分析
+必裝	code-review	同時檢查規範與需求
+建議	to-spec	可改造成 OpenSpec 輸出
+建議	to-tickets	將工作拆成垂直切片
+建議	implement	負責實作流程，但要移除自動 Commit
+建議	tdd	改造成 JUnit／Spring Test 版本
+選配	wayfinder	大型升級或跨模組改版
+選配	prototype	複雜狀態機、SQL 或架構先驗證
+選配	improve-codebase-architecture	定期架構健檢
+最終評價
+
+這套 Skills 的強項是：
+
+不強制接管整個開發流程。
+Skill 很小，容易客製。
+很重視需求對齊與共同術語。
+強調垂直切片，而不是資料庫、後端、前端水平拆工。
+規格符合度與程式品質分開審查。
+適合 Codex 與 Claude Code 混合使用。
+
+需要調整的地方是：
+
+預設偏 TypeScript／Node 工作方式。
+implement 會自動 Commit。
+to-spec 偏 Issue Tracker，不是 OpenSpec。
+TDD 把 Refactor 延後到 Review，和傳統 TDD 不完全一致。
+平行子代理、Issue Tracker 與背景 Agent 能力會受到實際工具支援程度影響。
+
+對你而言，最有價值的不是整套原封不動安裝，而是把它當成骨架，改造成 Java／Spring Boot＋OpenSpec＋公司 Git 流程專用 Skills。
+
+所以 所有專案剛導入這個的時候 都建議執行 階段 0：setup-matt-pocock-skills ?
+
+是，原則上每個新專案第一次導入這套 Skills 時，都建議先執行一次：
+
+/setup-matt-pocock-skills
+
+作者的 README 也明確寫成 「每個 repository 執行一次」。它會建立其他工程 Skills 共用的專案設定，包括：
+
+Issue／Ticket 放在哪裡：GitHub、Linear 或本機 Markdown
+Triage 使用哪些標籤
+CONTEXT.md 與 ADR 文件放在哪裡
+在 AGENTS.md 或 CLAUDE.md 加入 Skills 使用規則
+正確理解是「每個專案一次」，不是每次工作都執行
+
+例如你有：
+
+D:\workspace\project-a
+D:\workspace\project-b
+D:\workspace\project-c
+
+第一次導入時分別執行：
+
+project-a → /setup-matt-pocock-skills
+project-b → /setup-matt-pocock-skills
+project-c → /setup-matt-pocock-skills
+
+之後平常開發不用重複執行：
+
+需求探索      → /grill-with-docs
+產生規格      → /to-prd 或自訂 /to-openspec
+拆工作        → /to-issues
+實作          → /implement
+測試          → /tdd
+問題排查      → /diagnose
+架構改善      → /improve-codebase-architecture
+
+官方目前建議在第一次使用 to-issues、to-prd、triage、diagnose、tdd、improve-codebase-architecture 或 zoom-out 前先完成 Setup，因為這些 Skill 可能需要專案的 Issue Tracker、標籤與領域文件位置。
+
+哪些情況需要重新執行
+
+以下情況可以再跑一次：
+
+原本沒有 AGENTS.md，後來新增了。
+
+Issue 管理方式改變，例如：
+
+本機 Markdown → GitHub Issues
+CONTEXT.md 或 ADR 目錄位置改了。
+Triage 標籤名稱改了。
+Skills 一直提示找不到 Issue Tracker 或 Domain Docs。
+專案只是複製過來，但裡面的設定仍指向舊專案。
+
+Setup Skill 本身也說，除了首次導入外，當其他 Skills 缺少 Issue Tracker、Triage Labels 或 Domain Docs 的上下文時，也可以重新執行。
+
+哪些情況不一定需要
+
+假如你只安裝一個完全獨立的 Skill，而且不使用它的 Issue、Triage、Domain Model 流程，例如只是單獨參考某個簡單程式碼規範，Setup 不一定是硬性必要。
+
+但只要你打算使用完整工程流程：
+
+需求釐清
+→ Domain Model
+→ OpenSpec／PRD
+→ Ticket
+→ TDD
+→ Code Review
+
+就建議每個專案都先跑一次。
+
+套到你的專案流程
+
+你的 Spring Boot 專案建議是：
+
+新專案建立或首次導入 Skills
+    ↓
+/setup-matt-pocock-skills
+    ↓
+確認 AGENTS.md
+確認 docs/agents/
+確認 CONTEXT.md 與 ADR 路徑
+確認工作項目使用本機 Markdown 或既有系統
+    ↓
+開始 /grill-with-docs
+
+不過我建議你不要直接使用它的原始預設值，而是讓 Setup 設成符合你公司的方式：
+
+Issue Tracker：
+本機 Markdown／OpenSpec tasks.md
+
+Domain Glossary：
+CONTEXT.md
+
+Architecture Decisions：
+docs/adr/
+
+開發規則：
+AGENTS.md
+
+規格輸出：
+openspec/changes/<change-name>/
+
+禁止：
+自動 commit
+自動 push
+修改 MyBatis Generator 產物
+未經確認執行正式環境 SQL
+
+因此更精確的結論是：
+
+每個 repository 第一次完整導入 mattpocock/skills 時，執行一次 setup-matt-pocock-skills；之後只有設定改變或其他 Skill 缺少上下文時才重跑。
+
+我想把這個 skill 加上 openspec 整合到流程中造出新的一套流程
+處理時間為 2m 33s
+
+可以，而且建議不是把兩套流程「直接串在一起」，而是重新分工：
+
+Matt Pocock Skills：負責需求訪談、領域建模、問題診斷、TDD、Code Review。
+OpenSpec：負責規格版本、變更目錄、Proposal、Spec、Design、Tasks、Sync、Archive。
+自訂 Skills：負責協調兩者，補上既有專案盤點、人工審查關卡，以及你的 Java／Spring Boot 開發規範。
+
+Matt 原本流程是 grill-with-docs → to-spec → to-tickets → implement → code-review，OpenSpec 原本則是 proposal → specs/design → tasks → implement → archive。兩者在規格、任務拆解與實作階段明顯重疊，因此不能全部原封不動保留。
+
+建議的新流程
+
+我建議命名為：
+
+openspec-engineering-flow
+
+完整流程：
+
+階段 0：專案初始化，只執行一次
+    ↓
+階段 1：需求探索／規格解析
+    ↓
+階段 2：專案現況與影響範圍盤點
+    ↓
+階段 3：建立 OpenSpec Change
+    ↓
+階段 4：規格與設計審查
+    ↓
+階段 5：垂直任務拆解
+    ↓
+階段 6：TDD 實作
+    ↓
+階段 7：驗證與 Code Review
+    ↓
+階段 8：Sync／Archive
+階段 0：初始化
+
+建立新的整合 Skill：
+
+/setup-engineering-flow
+
+它負責協調：
+
+/setup-matt-pocock-skills
+OpenSpec 初始化或更新
+專案技術規範確認
+OpenSpec Schema 安裝
+AGENTS.md 簡短入口設定
+CONTEXT.md 與 ADR 位置設定
+禁止事項設定
+
+每個 Repository 第一次導入時執行一次。
+
+初始化後應確認：
+
+AGENTS.md
+CONTEXT.md
+docs/adr/
+skills/
+spec-root/
+
+其中 AGENTS.md 只保留簡短入口，詳細規則放到自訂 Skills 或參考文件中，符合你目前偏好的管理方式。
+
+階段 1：需求探索或規格解析
+
+這一階段保留 Matt Skills 的強項。
+
+沒有 PM 規格書
+
+使用：
+
+/grill-with-docs
+
+處理：
+
+問題與目標
+使用角色
+正常流程
+例外流程
+邊界條件
+名詞定義
+待確認事項
+不可逆決策
+
+產物：
+
+CONTEXT.md
+docs/adr/*.md
+需求探索結果
+已有 PM 規格書
+
+建立新的 Skill：
+
+/review-requirement-spec
+
+內部組合：
+
+grill-with-docs
+domain-modeling
+規格文件解析
+缺口與衝突檢查
+
+輸出應包含：
+
+已確認需求
+模糊描述
+互相衝突的規則
+遺漏的例外情境
+名詞不一致
+需要 PM 確認的問題
+規格與現況可能不一致的地方
+
+這時還不應直接產生程式碼。
+
+階段 2：現況與影響分析
+
+新增：
+
+/analyze-change-impact
+
+這是 Matt 原始流程比較缺少、但既有 Spring Boot 專案非常需要的一層。
+
+它應依序讀取：
+
+AGENTS.md
+CONTEXT.md
+相關 ADR
+既有 OpenSpec Specs
+Controller
+Service
+Mapper／Custom Mapper
+VO／DTO／Query Model
+Mapper XML
+DDL／DML
+application.yml
+Quartz Job
+Kafka Consumer／Producer
+Redis
+外部 API
+現有測試
+
+產生：
+
+impact-analysis.md
+
+建議內容：
+
+## 需求摘要
+
+## As-Is 現況
+
+## 相關業務流程
+
+## 影響模組
+
+## 影響程式
+
+## 資料庫影響
+
+## API 影響
+
+## 排程與非同步流程影響
+
+## 設定與部署影響
+
+## 向下相容性
+
+## 風險
+
+## 假設
+
+## 待確認事項
+
+其中查不到或無法確認的內容必須標示：
+
+假設
+待確認
+
+不能由 Agent 自己補成事實。
+
+階段 3：建立 OpenSpec Change
+
+這裡不再使用 Matt 的：
+
+/to-spec
+
+改為新的整合 Skill：
+
+/create-engineering-change
+
+流程：
+
+需求探索結果
+＋ CONTEXT.md
+＋ ADR
+＋ impact-analysis.md
+    ↓
+建立 OpenSpec Change
+    ↓
+proposal.md
+specs/
+design.md
+review.md
+tasks.md
+
+OpenSpec 支援自訂 Schema，能自行定義 Artifact、依賴關係與模板，也能新增像 review.md 這種自訂審查 Artifact。
+
+建議的自訂 OpenSpec Schema
+
+Schema 名稱：
+
+engineering-change
+
+依賴圖：
+
+discovery
+    ↓
+impact-analysis
+    ↓
+proposal
+    ↓
+specs
+    ↓
+design
+    ↓
+review
+    ↓
+tasks
+    ↓
+apply
+
+概念上的 schema.yaml：
+
+name: engineering-change
+version: 1
+description: Java Spring Boot 專案規格驅動工程流程
+
+artifacts:
+  - id: discovery
+    generates: discovery.md
+    description: 需求探索與規格澄清結果
+    template: discovery.md
+    requires: []
+
+  - id: impact-analysis
+    generates: impact-analysis.md
+    description: 既有系統現況與變更影響分析
+    template: impact-analysis.md
+    requires:
+      - discovery
+
+  - id: proposal
+    generates: proposal.md
+    description: 變更原因、範圍及不處理項目
+    template: proposal.md
+    requires:
+      - discovery
+      - impact-analysis
+
+  - id: specs
+    generates: specs/**/*.md
+    description: 可驗證的行為需求與情境
+    template: spec.md
+    requires:
+      - proposal
+
+  - id: design
+    generates: design.md
+    description: 技術設計、資料流與實作決策
+    template: design.md
+    requires:
+      - specs
+      - impact-analysis
+
+  - id: review
+    generates: review.md
+    description: 規格與設計的實作前審查
+    template: review.md
+    requires:
+      - specs
+      - design
+
+  - id: tasks
+    generates: tasks.md
+    description: 垂直切片實作任務
+    template: tasks.md
+    requires:
+      - specs
+      - design
+      - review
+
+apply:
+  requires:
+    - tasks
+  tracks: tasks.md
+
+這種做法比直接修改 OpenSpec 內建 spec-driven Schema 安全，因為自訂 Schema 可以獨立版本控制及驗證。
+
+階段 4：規格與設計審查
+
+新增：
+
+/review-engineering-change
+
+它不修改程式，只檢查 OpenSpec Artifact。
+
+Proposal 檢查
+問題是否明確
+範圍是否明確
+是否列出 Out of Scope
+是否有影響模組
+是否把解法誤寫成需求
+Specs 檢查
+每個 Requirement 是否可驗證
+是否有正常 Scenario
+是否有錯誤 Scenario
+是否有邊界條件
+是否描述輸入、輸出及錯誤
+是否混入實作細節
+
+OpenSpec 的規格定位是描述可觀察行為；Controller、資料表、類別名稱等實作方式應主要放在 design.md。
+
+Design 檢查
+
+必須包含：
+
+As-Is
+To-Be
+影響範圍
+資料流
+例外流程
+交易邊界
+相容性
+部署方式
+回滾方式
+測試方式
+
+必要時包含：
+
+及：
+
+Mermaid 固定放在 design.md。
+
+Review 結果
+## 審查結果
+
+- [ ] Proposal 通過
+- [ ] Specs 通過
+- [ ] Design 通過
+- [ ] 資料庫變更通過
+- [ ] 測試策略通過
+- [ ] 風險與回滾方案通過
+
+## 阻擋問題
+
+## 建議修改
+
+## 人工確認
+
+狀態：待確認
+
+沒有通過審查，就不能進入 Tasks。
+
+階段 5：垂直任務拆解
+
+這裡不直接使用 Matt 原本的：
+
+/to-tickets
+
+而是把它最有價值的「Tracer Bullet Vertical Slice」原則，搬進 OpenSpec 的 tasks.md 模板。
+
+不建議
+1. 建立 Table
+2. 建立 Mapper
+3. 建立 Service
+4. 建立 Controller
+5. 建立測試
+
+這是水平切分，單一任務完成後通常無法驗證業務功能。
+
+建議
+## 1. 新增通知設定功能
+
+- [ ] 1.1 建立通知設定新增的完整垂直流程
+  - 修改檔案：
+    - DDL
+    - Generated Mapper 或 Custom Mapper
+    - Service
+    - Controller
+    - Request／Response
+    - Test
+  - 驗證：
+    - 正常新增
+    - 重複資料
+    - 無效輸入
+    - Transaction rollback
+  - 風險：
+    - 舊資料相容性
+  - Blocked by：
+    - 無
+
+每個 Task 都必須包含：
+
+交付能力
+修改檔案
+測試方式
+風險
+阻擋關係
+完成條件
+階段 6：TDD 實作
+
+建立：
+
+/apply-engineering-change
+
+它取代 Matt 原始 /implement，並包裝 OpenSpec Apply 與 Matt /tdd。
+
+流程：
+
+讀取 OpenSpec Change
+    ↓
+確認 review.md 已通過
+    ↓
+讀取下一個未完成 Task
+    ↓
+確認測試 seam
+    ↓
+/tdd
+    ↓
+單一測試通過
+    ↓
+相關模組測試通過
+    ↓
+更新 tasks.md
+    ↓
+處理下一個 Task
+
+必須加入你的專案限制：
+
+禁止自行 commit
+禁止自行 push
+禁止修改正式環境設定
+禁止修改 Credentials／Secrets
+禁止人工修改 MyBatis Generator 產物
+禁止未經規格同意新增 Dependency
+禁止未經規格同意大幅重構
+
+MyBatis 決策：
+
+單表 CRUD、簡單條件
+→ MyBatis Generator + MyBatis Dynamic SQL
+
+複雜 JOIN、CTE、JSONB、LATERAL、報表查詢
+→ Custom Mapper XML
+
+測試命令依專案實際設定選擇，例如：
+
+mvn -Dtest=OrderServiceTest test
+mvn test
+mvn verify
+mvn clean install -Dmaven.test.skip=true
+
+最後一條是 Build 驗證，不是測試替代品。
+
+階段 7：驗證與 Code Review
+
+新增：
+
+/verify-engineering-change
+
+內部組合：
+
+OpenSpec Artifact 驗證
+功能驗證
+/code-review
+專案 Build
+異常情境驗證
+
+應檢查三個方向。
+
+規格符合度
+Spec Requirement
+    ↓
+Scenario
+    ↓
+Task
+    ↓
+Implementation
+    ↓
+Test
+
+每一條需求都必須能對應到實作及測試。
+
+程式品質
+
+保留 Matt 的 /code-review：
+
+專案規範
+Code Smell
+重複程式
+架構邊界
+錯誤處理
+測試品質
+規格是否完整落實
+特殊驗證
+
+資料庫變更：
+
+DDL
+DML
+權限
+既有資料
+回滾
+重複執行
+
+排程變更：
+
+ApplicationContext 啟動
+Job 建立
+依賴注入
+觸發條件
+失敗處理
+重複執行
+
+外部 API：
+
+成功回應
+Timeout
+4xx
+5xx
+無效資料
+重試／補償
+
+這能避免再次發生「編譯通過，但 Quartz Job 執行階段建立失敗」的問題。
+
+階段 8：Sync 與 Archive
+
+驗證通過後才執行：
+
+sync
+archive
+
+OpenSpec 的 Archive 會把 Delta Specs 合併進主 Specs，並把完成的 Change 搬到 Archive，保留 Proposal、Design、Tasks 等歷史資訊。
+
+流程：
+
+驗證通過
+    ↓
+人工確認
+    ↓
+同步 Delta Specs
+    ↓
+Archive Change
+    ↓
+人工執行 Git Commit
+
+不讓 Skill 自動 Commit 或 Push。
+
+原始 Skills 的保留與替換
+原始 Skill	處理方式
+setup-matt-pocock-skills	保留，由新 Setup Skill 包裝
+grill-with-docs	保留
+domain-modeling	保留
+diagnosing-bugs	保留
+prototype	保留
+wayfinder	保留
+tdd	保留並增加 Java 規則
+code-review	保留並增加 OpenSpec 審查
+to-spec	由 OpenSpec Artifacts 取代
+to-tickets	邏輯移入 tasks.md 模板
+implement	改造成 apply-engineering-change
+triage	視 Issue Tracker 是否使用而保留
+建議建立的 Skills
+
+第一版只需要六個新的 Skill：
+
+skills/
+├── setup-engineering-flow/
+│   └── SKILL.md
+├── review-requirement-spec/
+│   └── SKILL.md
+├── analyze-change-impact/
+│   └── SKILL.md
+├── create-engineering-change/
+│   └── SKILL.md
+├── review-engineering-change/
+│   └── SKILL.md
+├── apply-engineering-change/
+│   └── SKILL.md
+└── verify-engineering-change/
+    └── SKILL.md
+
+共用規則拆到：
+
+skills/references/
+├── java-spring-rules.md
+├── mybatis-rules.md
+├── openspec-artifact-rules.md
+├── database-change-rules.md
+├── testing-rules.md
+└── review-checklist.md
+
+這樣每個 SKILL.md 可以維持短而實用。
+
+關於你使用 opbiz_spec 的重要限制
+
+目前官方 OpenSpec 仍以：
+
+openspec/config.yaml
+openspec/schemas/
+openspec/changes/
+openspec/specs/
+
+作為標準目錄。官方文件也把專案自訂 Schema 放在 openspec/schemas/；目前另有尚未完成的提案，希望讓 Specs 路徑可設定，代表一般設定尚不能完整把根目錄改成 opbiz_spec。
+
+因此你的「完全不建立 openspec，只使用 opbiz_spec」要求有兩種實作方式：
+
+方式 A：OpenSpec 相容模式
+opbiz_spec/
+├── config.yaml
+├── schemas/
+├── specs/
+└── changes/
+
+由我們的新 Skills 直接讀寫 OpenSpec 格式，不使用官方 CLI 對固定路徑的功能。
+
+優點：
+
+完全符合 opbiz_spec 唯一路徑要求。
+可完全客製流程。
+不受 OpenSpec CLI 固定目錄影響。
+
+缺點：
+
+openspec validate、sync、archive 等功能需要由自訂 Skill 或 Script 補上。
+方式 B：維護 OpenSpec Fork
+
+修改 OpenSpec CLI，加入例如：
+
+specRoot: opbiz_spec
+
+優點：
+
+保留完整 CLI。
+可以使用 Schema、Validate、Sync、Archive。
+
+缺點：
+
+需要自行維護 Fork。
+OpenSpec 升級時需要持續合併修改。
+
+以你的公司專案限制來看，第一版建議採方式 A：OpenSpec Artifact 格式＋Matt 工程方法＋自訂 Skills，所有檔案維持在 opbiz_spec；等流程穩定後，再評估是否值得維護 OpenSpec CLI Fork。
+
+最終的新主流程會是：
+
+/setup-engineering-flow
+    ↓
+/grill-with-docs
+或 /review-requirement-spec
+    ↓
+/analyze-change-impact
+    ↓
+/create-engineering-change
+    ↓
+/review-engineering-change
+    ↓
+/apply-engineering-change
+    ↓
+/verify-engineering-change
+    ↓
+Sync／Archive
+    ↓
+人工 Commit
+
+下一步就是依照這個設計，產出第一版完整目錄、七個 SKILL.md、engineering-change/schema.yaml 與所有 Markdown 模板。
