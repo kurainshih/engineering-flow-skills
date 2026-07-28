@@ -1,0 +1,4 @@
+interface:
+  display_name: "Analyze Change Impact"
+  short_description: "Map current behavior and impact before planning"
+  default_prompt: "Use $analyze-change-impact to map the current system behavior and impact of this change."

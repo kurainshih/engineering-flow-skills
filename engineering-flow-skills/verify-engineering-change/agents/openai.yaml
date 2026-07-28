@@ -1,0 +1,4 @@
+interface:
+  display_name: "Verify Engineering Change"
+  short_description: "Verify traceability quality and archive readiness"
+  default_prompt: "Use $verify-engineering-change to verify this change is complete and ready to archive."

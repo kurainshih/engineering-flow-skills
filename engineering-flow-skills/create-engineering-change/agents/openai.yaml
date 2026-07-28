@@ -1,0 +1,4 @@
+interface:
+  display_name: "Create Engineering Change"
+  short_description: "Create OpenSpec artifacts from approved context"
+  default_prompt: "Use $create-engineering-change to create complete OpenSpec artifacts for this approved change."

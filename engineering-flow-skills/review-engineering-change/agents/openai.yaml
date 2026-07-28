@@ -1,0 +1,4 @@
+interface:
+  display_name: "Review Engineering Change"
+  short_description: "Review OpenSpec artifacts and implementation risks"
+  default_prompt: "Use $review-engineering-change to review this OpenSpec change before implementation."

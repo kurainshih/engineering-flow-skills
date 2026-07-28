@@ -1,0 +1,4 @@
+interface:
+  display_name: "Apply Engineering Change"
+  short_description: "Implement approved OpenSpec tasks with TDD"
+  default_prompt: "Use $apply-engineering-change to implement the next approved OpenSpec task with TDD."

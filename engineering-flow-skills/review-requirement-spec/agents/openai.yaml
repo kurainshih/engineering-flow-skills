@@ -1,0 +1,4 @@
+interface:
+  display_name: "Review Requirement Spec"
+  short_description: "Clarify and normalize an existing requirement spec"
+  default_prompt: "Use $review-requirement-spec to inspect this requirement document and list the gaps that need confirmation."

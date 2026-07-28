@@ -1,0 +1,4 @@
+interface:
+  display_name: "Setup Engineering Flow"
+  short_description: "Configure a repository for the engineering flow"
+  default_prompt: "Use $setup-engineering-flow to configure this repository for the OpenSpec engineering workflow."
